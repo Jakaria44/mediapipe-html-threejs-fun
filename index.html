@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fun Mediapipe HTML ThreeJS</title>
+    <link rel="icon" href="data:," />
+
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background-color: #000;
+        font-family: "Courier New", Courier, monospace;
+      }
+
+      /* The 3D World */
+      #canvas-container {
+        width: 100vw;
+        height: 100vh;
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 1;
+      }
+
+      /* UI Overlay */
+      #ui-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+
+      /* Status Bar */
+      #status-bar {
+        border: 1px solid rgba(0, 240, 255, 0.5);
+        background: rgba(0, 8, 20, 0.85);
+        padding: 15px;
+        max-width: 300px;
+        backdrop-filter: blur(5px);
+        box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+      }
+
+      .stat-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 5px;
+        font-size: 12px;
+        color: #00f0ff;
+      }
+      .stat-val {
+        color: #fff;
+        font-weight: bold;
+      }
+
+      /* Camera Preview - Fixed Styles */
+      #camera-container {
+        position: absolute;
+        bottom: 20px;
+        right: 20px;
+        z-index: 20; /* High Z-Index to ensure visibility */
+        pointer-events: auto;
+        border: 2px solid #00f0ff;
+        background: #000; /* Black background to see container if video fails */
+        box-shadow: 0 0 20px rgba(0, 240, 255, 0.3);
+        width: 240px;
+        height: 180px;
+      }
+
+      #video-preview {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1); /* Mirror effect */
+        display: block;
+      }
+
+      #cam-label {
+        position: absolute;
+        top: 0;
+        left: 0;
+        background: #00f0ff;
+        color: #000;
+        font-size: 10px;
+        padding: 2px 5px;
+        font-weight: bold;
+        z-index: 21;
+      }
+
+      /* Loading Screen */
+      #loading-screen {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: #000814;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #00f0ff;
+      }
+
+      .loader-ring {
+        width: 80px;
+        height: 80px;
+        border: 4px solid rgba(0, 240, 255, 0.2);
+        border-top: 4px solid #00f0ff;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 20px;
+      }
+
+      .guide-box {
+        text-align: center;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 10px;
+        margin-top: 10px;
+        border-top: 1px solid #333;
+        padding-top: 10px;
+      }
+      .key {
+        color: #ffaa00;
+        font-weight: bold;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+          "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/+esm"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="loading-screen">
+      <div class="loader-ring"></div>
+      <div id="loading-text">INITIALIZING IMMORTAL ARRAY...</div>
+    </div>
+
+    <div id="ui-layer">
+      <div id="status-bar">
+        <h3
+          style="
+            margin: 0 0 10px 0;
+            border-bottom: 1px solid #00f0ff;
+            padding-bottom: 5px;
+            color: #fff;
+          "
+        >
+          System State
+        </h3>
+        <div class="stat-row">
+          <span>SPIRIT ENERGY:</span>
+          <span class="stat-val" id="fps-counter">ACTIVE</span>
+        </div>
+        <div class="stat-row">
+          <span>SWORD COUNT:</span> <span class="stat-val">500</span>
+        </div>
+        <div class="stat-row">
+          <span>FORMATION:</span>
+          <span class="stat-val" id="mode-display" style="color: #ffaa00"
+            >IDLE ORBIT</span
+          >
+        </div>
+        <div class="stat-row">
+          <span>HANDS DETECTED:</span>
+          <span class="stat-val" id="hand-count">0</span>
+        </div>
+
+        <div class="guide-box">
+          <div><span class="key">OPEN PALM</span> : SHIELD WALL</div>
+          <div><span class="key">FIST</span> : GATHER & ATTACK</div>
+          <div><span class="key">PINCH/POINT</span> : GUIDED BEAM</div>
+          <div><span class="key">TWO HANDS JOIN</span> : GIANT BLADE</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="camera-container">
+      <div id="cam-label">PILOT CAM</div>
+      <video id="video-preview" autoplay muted playsinline></video>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+      import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+      import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+      import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+
+      const CONFIG = {
+        swordCount: 500,
+        swordColor: 0x00f0ff,
+        bloomStrength: 2.0,
+        bloomRadius: 0.5,
+        bloomThreshold: 0.1,
+        fov: 75,
+        camZ: 15,
+      };
+
+      let camera, scene, renderer, composer;
+      let swordMesh;
+      let particles;
+      let handLandmarker = null;
+      let lastVideoTime = -1;
+      let webcamRunning = false;
+
+      const swords = [];
+      const dummyVec3 = new THREE.Vector3();
+      const dummyObj = new THREE.Object3D();
+
+      const STATE = {
+        mode: "IDLE",
+        handCount: 0,
+        hands: [],
+        lastAttackTime: 0,
+      };
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      let audioCtx, gainNode;
+
+      async function init() {
+        try {
+          // 1. Scene
+          const container = document.getElementById("canvas-container");
+          scene = new THREE.Scene();
+          scene.fog = new THREE.FogExp2(0x000814, 0.02);
+          scene.background = new THREE.Color(0x000814);
+
+          camera = new THREE.PerspectiveCamera(
+            CONFIG.fov,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+          );
+          camera.position.z = CONFIG.camZ;
+
+          renderer = new THREE.WebGLRenderer({
+            antialias: false,
+            powerPreference: "high-performance",
+          });
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+          container.appendChild(renderer.domElement);
+
+          // 2. Bloom
+          const renderScene = new RenderPass(scene, camera);
+          const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.5,
+            0.4,
+            0.85
+          );
+          bloomPass.threshold = CONFIG.bloomThreshold;
+          bloomPass.strength = CONFIG.bloomStrength;
+          bloomPass.radius = CONFIG.bloomRadius;
+
+          composer = new EffectComposer(renderer);
+          composer.addPass(renderScene);
+          composer.addPass(bloomPass);
+
+          // 3. Objects
+          createSwords();
+          createParticles();
+          createLighting();
+
+          // 4. Vision
+          document.getElementById("loading-text").innerText =
+            "CONNECTING NEURAL LINK...";
+          await setupMediaPipe();
+
+          // 5. Audio
+          setupAudio();
+
+          // 6. Launch
+          document.getElementById("loading-screen").style.display = "none";
+          window.addEventListener("resize", onWindowResize);
+          animate();
+        } catch (e) {
+          console.error(e);
+          document.getElementById("loading-text").innerText =
+            "SYSTEM FAILURE: " + e.message;
+        }
+      }
+
+      function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function createSwords() {
+        const bladeGeo = new THREE.ConeGeometry(0.08, 1.5, 4);
+        bladeGeo.translate(0, 0.75, 0);
+        bladeGeo.rotateX(Math.PI / 2);
+
+        const material = new THREE.MeshStandardMaterial({
+          color: CONFIG.swordColor,
+          emissive: CONFIG.swordColor,
+          emissiveIntensity: 2,
+          roughness: 0.1,
+          metalness: 1.0,
+          flatShading: true,
+        });
+
+        swordMesh = new THREE.InstancedMesh(
+          bladeGeo,
+          material,
+          CONFIG.swordCount
+        );
+        scene.add(swordMesh);
+
+        for (let i = 0; i < CONFIG.swordCount; i++) {
+          swords.push({
+            pos: new THREE.Vector3(
+              (Math.random() - 0.5) * 20,
+              (Math.random() - 0.5) * 20,
+              (Math.random() - 0.5) * 10
+            ),
+            vel: new THREE.Vector3(0, 0, 0),
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.2 + Math.random() * 0.3,
+          });
+        }
+      }
+
+      function createParticles() {
+        const geometry = new THREE.BufferGeometry();
+        const vertices = [];
+        for (let i = 0; i < 1000; i++) {
+          vertices.push(
+            (Math.random() - 0.5) * 50,
+            (Math.random() - 0.5) * 50,
+            (Math.random() - 0.5) * 30 - 10
+          );
+        }
+        geometry.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(vertices, 3)
+        );
+        const material = new THREE.PointsMaterial({
+          color: 0xffaa00,
+          size: 0.1,
+          transparent: true,
+          opacity: 0.6,
+        });
+        particles = new THREE.Points(geometry, material);
+        scene.add(particles);
+      }
+
+      function createLighting() {
+        const ambient = new THREE.AmbientLight(0x404040);
+        scene.add(ambient);
+        const pointLight = new THREE.PointLight(0x00f0ff, 2, 50);
+        pointLight.position.set(0, 2, 5);
+        scene.add(pointLight);
+      }
+
+      async function setupMediaPipe() {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm"
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+        });
+
+        const video = document.getElementById("video-preview");
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+          });
+          video.srcObject = stream;
+
+          // CRITICAL FIX: Explicitly play the video
+          await video.play();
+
+          return new Promise((resolve) => {
+            // Sometimes loadeddata fires before play, sometimes after.
+            // We can resolve immediately if playing, or wait.
+            if (video.readyState >= 2) {
+              webcamRunning = true;
+              resolve();
+            } else {
+              video.addEventListener("loadeddata", () => {
+                webcamRunning = true;
+                resolve();
+              });
+            }
+          });
+        } catch (err) {
+          console.error("Camera Error:", err);
+          document.getElementById("loading-text").innerText =
+            "CAMERA ACCESS DENIED";
+          throw err;
+        }
+      }
+
+      function analyzeGestures(results) {
+        STATE.handCount = results.landmarks.length;
+        STATE.hands = [];
+
+        if (STATE.handCount === 0) {
+          STATE.mode = "IDLE";
+          document.getElementById("mode-display").innerText = STATE.mode;
+          document.getElementById("hand-count").innerText = 0;
+          return;
+        }
+
+        const mapX = (v) => (0.5 - v) * 20;
+        const mapY = (v) => (0.5 - v) * 15;
+
+        results.landmarks.forEach((lm) => {
+          const wrist = lm[0];
+          const thumbTip = lm[4];
+          const indexTip = lm[8];
+          const tips = [8, 12, 16, 20].map((i) => lm[i]);
+
+          const distToWrist =
+            tips.reduce(
+              (acc, tip) => acc + Math.hypot(tip.x - wrist.x, tip.y - wrist.y),
+              0
+            ) / 4;
+          const pinchDist = Math.hypot(
+            thumbTip.x - indexTip.x,
+            thumbTip.y - indexTip.y
+          );
+
+          const handData = {
+            x: mapX(wrist.x),
+            y: mapY(wrist.y),
+            isFist: distToWrist < 0.15,
+            isPinch: pinchDist < 0.05,
+            isOpen: distToWrist > 0.25,
+          };
+          STATE.hands.push(handData);
+        });
+
+        if (STATE.handCount === 2) {
+          const h1 = STATE.hands[0];
+          const h2 = STATE.hands[1];
+          const handDist = Math.hypot(h1.x - h2.x, h1.y - h2.y);
+
+          if (handDist < 2) {
+            STATE.mode = "GIANT_BLADE";
+          } else if (h1.isFist && h2.isFist) {
+            STATE.mode = "ATTACK";
+            if (Date.now() - STATE.lastAttackTime > 1000) {
+              playTone(150, "sawtooth", 0.3);
+              STATE.lastAttackTime = Date.now();
+            }
+          } else if (h1.isOpen && h2.isOpen) {
+            STATE.mode = "SHIELD";
+          } else {
+            STATE.mode = "VORTEX";
+          }
+        } else {
+          const h = STATE.hands[0];
+          if (h.isFist) STATE.mode = "ATTACK";
+          else if (h.isPinch) STATE.mode = "POINT";
+          else if (h.isOpen) STATE.mode = "SHIELD";
+          else STATE.mode = "IDLE";
+        }
+
+        document.getElementById("mode-display").innerText = STATE.mode;
+        document.getElementById("hand-count").innerText = STATE.handCount;
+      }
+
+      function setupAudio() {
+        audioCtx = new AudioCtx();
+        gainNode = audioCtx.createGain();
+        gainNode.connect(audioCtx.destination);
+        gainNode.gain.value = 0.05;
+      }
+
+      function playTone(freq, type, duration) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(
+          freq / 2,
+          audioCtx.currentTime + duration
+        );
+        env.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        env.gain.exponentialRampToValueAtTime(
+          0.01,
+          audioCtx.currentTime + duration
+        );
+        osc.connect(env);
+        env.connect(gainNode);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const time = performance.now() * 0.001;
+
+        if (webcamRunning && handLandmarker) {
+          const video = document.getElementById("video-preview");
+          if (video.currentTime !== lastVideoTime) {
+            lastVideoTime = video.currentTime;
+            const results = handLandmarker.detectForVideo(
+              video,
+              performance.now()
+            );
+            analyzeGestures(results);
+          }
+        }
+
+        updateSwords(time);
+        composer.render();
+      }
+
+      function updateSwords(time) {
+        let target = dummyVec3;
+        let force = new THREE.Vector3();
+
+        swords.forEach((s, i) => {
+          force.set(0, 0, 0);
+
+          if (STATE.mode === "IDLE") {
+            const radius = 5 + Math.sin(time * 0.5 + s.phase) * 2;
+            target.set(
+              Math.cos(time * 0.2 + s.phase) * radius,
+              Math.sin(time * 0.2 + s.phase) * radius,
+              Math.sin(time * 0.5 + i) * 2
+            );
+            s.vel.lerp(
+              target.sub(s.pos).normalize().multiplyScalar(s.speed),
+              0.05
+            );
+          } else if (STATE.mode === "SHIELD") {
+            const centerX = STATE.hands.length > 0 ? STATE.hands[0].x : 0;
+            const centerY = STATE.hands.length > 0 ? STATE.hands[0].y : 0;
+            const theta = i * 0.5;
+            const r = i * 0.02;
+            target.set(
+              centerX + Math.cos(theta) * r,
+              centerY + Math.sin(theta) * r,
+              2
+            );
+            force.subVectors(target, s.pos).multiplyScalar(0.08);
+            s.vel.add(force).multiplyScalar(0.9);
+
+            dummyObj.position.copy(s.pos);
+            dummyObj.lookAt(centerX, centerY, 20);
+            s.rot = dummyObj.quaternion.clone();
+          } else if (STATE.mode === "ATTACK") {
+            const hand = STATE.hands[0] || { x: 0, y: 0 };
+            target.set(hand.x, hand.y, -2);
+            const dir = new THREE.Vector3()
+              .subVectors(target, s.pos)
+              .normalize();
+            s.vel.add(dir.multiplyScalar(0.5));
+            s.vel.z -= 0.5;
+            s.vel.clampLength(0, 1.5);
+          } else if (STATE.mode === "GIANT_BLADE") {
+            const center = new THREE.Vector3(0, 0, 0);
+            if (STATE.hands.length > 0)
+              center.set(
+                (STATE.hands[0].x + STATE.hands[1].x) / 2,
+                (STATE.hands[0].y + STATE.hands[1].y) / 2,
+                0
+              );
+            target.set(
+              center.x,
+              center.y + (i - CONFIG.swordCount / 2) * 0.02,
+              center.z
+            );
+            force.subVectors(target, s.pos).multiplyScalar(0.1);
+            s.vel.add(force).multiplyScalar(0.85);
+          } else if (STATE.mode === "POINT") {
+            const hand = STATE.hands.find((h) => h.isPinch) || STATE.hands[0];
+            if (hand) {
+              target.set(hand.x, hand.y, -10);
+              force.subVectors(target, s.pos).multiplyScalar(0.05);
+              s.vel.add(force).multiplyScalar(0.95);
+            }
+          } else if (STATE.mode === "VORTEX") {
+            const toCenter = new THREE.Vector3().subVectors(
+              new THREE.Vector3(0, 0, 0),
+              s.pos
+            );
+            const tangent = new THREE.Vector3(
+              -toCenter.y,
+              toCenter.x,
+              0
+            ).normalize();
+            force.add(toCenter.normalize().multiplyScalar(0.5));
+            force.add(tangent.multiplyScalar(2.0));
+            s.vel.add(force.multiplyScalar(0.02)).multiplyScalar(0.98);
+          }
+
+          s.pos.add(s.vel);
+          dummyObj.position.copy(s.pos);
+
+          if (STATE.mode === "SHIELD" && s.rot) {
+            dummyObj.quaternion.copy(s.rot);
+          } else {
+            const lookTarget = s.pos.clone().add(s.vel);
+            dummyObj.lookAt(lookTarget);
+          }
+
+          dummyObj.updateMatrix();
+          swordMesh.setMatrixAt(i, dummyObj.matrix);
+        });
+
+        swordMesh.instanceMatrix.needsUpdate = true;
+        particles.rotation.y = time * 0.05;
+      }
+
+      init();
+    </script>
+  </body>
+</html>
